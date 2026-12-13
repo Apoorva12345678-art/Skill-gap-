@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Gap Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1d2530;--muted:#667085;--line:#e4e7ec;--accent:#2f6fed;--warn:#e5484d}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b222b;--text:#e7ebf0;--muted:#9aa5b4;--line:#2b3440;--accent:#6b9bff;--warn:#ff7a7f}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:24px 20px 8px;max-width:1100px;margin:auto}h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:var(--muted)}
+main{max-width:1100px;margin:auto;padding:12px 20px 40px;display:grid;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card,section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card b{display:block;font-size:28px}.card span{color:var(--muted);font-size:13px}
+h2{margin:0 0 12px;font-size:17px}.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+.bar{display:grid;grid-template-columns:190px 1fr 50px;align-items:center;gap:10px;margin:6px 0}
+.bar div.t{background:var(--line);border-radius:6px;height:16px}.bar div.f{background:var(--accent);height:100%;border-radius:6px}
+.bar .f.hot{background:var(--warn)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600}
+tr.click{cursor:pointer}tr.click:hover{background:var(--bg)}
+select{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+</style></head><body>
+<header><h1>Skill Gap Dashboard</h1>
+<p>IBM HR Employee Attrition data, analysed live with SQL (SQLite) through a Python API.</p></header>
+<main>
+<div class="cards" id="cards"></div>
+<section><h2>Skill Gap Index by view</h2>
+<p class="note">0-100. Each indicator triggered (under-trained, under-leveled, stalled growth, low involvement) adds 25 points.</p>
+<select id="view"><option value="by_role">Job role</option><option value="by_department">Department</option><option value="by_experience">Experience</option></select>
+<div id="bars" style="margin-top:12px"></div>
+<div class="scroll"><table id="detail"></table></div></section>
+<section><h2>Do the indicators relate to attrition?</h2>
+<div class="scroll"><table id="flags"></table></div>
+<p class="note" style="margin-top:10px">Attrition rate by number of indicators triggered:</p>
+<div class="scroll"><table id="counts"></table></div></section>
+<section><h2>Upskilling priority (3+ indicators)</h2><div class="scroll"><table id="priority"></table></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const api=n=>fetch('/api/'+n).then(r=>r.json());
+const label=k=>k.replace(/_pct$/,' %').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+function table(el,rows){
+  if(!rows.length){el.innerHTML='';return}
+  const k=Object.keys(rows[0]);
+  el.innerHTML='<tr>'+k.map(x=>'<th>'+label(x)+'</th>').join('')+'</tr>'+
+    rows.map(r=>'<tr>'+k.map(x=>'<td>'+r[x]+'</td>').join('')+'</tr>').join('');
+}
+async function loadView(){
+  const rows=await api($('view').value);
+  $('bars').innerHTML=rows.map(r=>`<div class="bar"><span>${r.grp}</span>
+    <div class="t"><div class="f ${r.gap_index>=30?'hot':''}" style="width:${r.gap_index}%"></div></div><b>${r.gap_index}</b></div>`).join('');
+  table($('detail'),rows);
+}
+(async()=>{
+  const s=(await api('summary'))[0];
+  $('cards').innerHTML=[['Employees',s.employees],['Attrition rate',s.attrition_pct+'%'],
+    ['Avg skill gap index',s.avg_gap_index],['Priority employees',s.priority_employees]]
+    .map(([a,b])=>`<div class="card"><b>${b}</b><span>${a}</span></div>`).join('');
+  $('view').onchange=loadView; loadView();
+  table($('flags'),await api('flag_impact'));
+  table($('counts'),await api('by_indicator_count'));
+  table($('priority'),await api('priority'));
+})().catch(e=>{document.body.insertAdjacentHTML('beforeend','<p style="padding:20px">Could not load data: '+e+'</p>')});
+</script></body></html>
